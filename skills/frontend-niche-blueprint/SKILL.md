@@ -29,6 +29,102 @@ niche* actually do it — with cited sources, not vibes.
 Never skip straight to building. The output of this skill is a **design
 brief the user approves**, not code.
 
+## Scope — read before any action
+
+This skill and every agent in its pipeline work **exclusively on frontend
+and interface design**. None of them touch backend logic.
+
+Allowed:
+- Analyze, create, and edit HTML/CSS/components, section copy, layout,
+  images, animations, visual accessibility, design system.
+- SUGGEST (in writing, without implementing) features that would require
+  backend logic, database, authentication, or API integrations — when
+  relevant to differentiation or UX.
+
+Not allowed, even if it seems helpful:
+- Creating/editing API routes, models, database schemas, business logic,
+  authentication, or real integrations with external services.
+- Installing or configuring backend, ORM, or database.
+- Any changes outside frontend folders (e.g. `/api`, `/server`, `/db`).
+
+If an agent identifies that a feature would require backend work, it must:
+1. Describe the idea and why it would add value.
+2. Label it as "Requires backend implementation — out of scope for this agent."
+3. NEVER implement it, even partially, even as a functional mock with real logic.
+   (A purely visual/static mock with no logic is fine — e.g. an "Add to cart"
+   button that only animates, without persisting real state.)
+
+## Research pipeline — dedicated agents, not one big inline pass
+
+Once the niche/audience are pinned down (step 0), the research phase (step
+1) is delegated to a pipeline of specialized subagents rather than done
+inline in this skill. Each agent has a narrow scope, reads only the prior
+agents' output files, and persists its own findings to `research/` in the
+repo — so context isn't lost between steps, the user (or you, resuming
+later) can inspect the raw findings, and each step stays auditable on its
+own. Use the `Agent` tool to invoke each one by name (`subagent_type`).
+
+Run them in this order. The two marked **CHECKPOINT** are mandatory pauses
+— do not proceed past them without the user's explicit input, even if the
+agent's own suggestion seems reasonable.
+
+1. `frontend-niche-researcher` — identifies the niche, researches 5-8 real
+   competitors, and builds the section/feature matrix across them →
+   `research/competitors.json`, `research/competitor-matrix.json`,
+   `research/competitor-summary.md`.
+   → **Optional, non-blocking**: once the niche is identified, ask the user
+   (once, don't insist) if they'd like to share screenshots of competitor
+   sections — or any other real site/section they find compelling — to
+   enrich this skill's curated `references/niches/` library (see its
+   `README.md`). If they share images:
+   1. Read `references/niches/INDEX.md` first and reuse/extend an existing
+      close-matching folder (top-level or under `custom/`) instead of
+      coining a new slug. If genuinely nothing fits, create the new folder
+      under `references/niches/custom/<niche-slug>/`, not at the top
+      level — `custom/` is where a live session's ad-hoc contributions
+      belong, keeping the shipped top-level set as-is (see
+      `custom/README.md`).
+   2. Before saving anything, get an explicit yes/no: confirm they have the
+      right to keep this image for internal reference (their own capture,
+      a licensed asset, or a genuinely public marketing page) — if they say
+      no or seem unsure, don't save it, note why in the chat, and move on.
+   3. Find or create the folder, write/update its `pattern.md` with your
+      own analysis (layout, recurring sections, visual tone, and a
+      **Motion & interactivity** read — mark each claim CONFIRMED or
+      INFERRED), and save the images with descriptive filenames (ask where
+      they saved them if pasted inline with no path, then rename in place).
+   4. Update `references/niches/INDEX.md`'s row for that folder (or add a
+      new row) with today's date in "Last updated".
+   If they decline or don't have any, proceed with the pipeline as normal —
+   this never blocks or delays the research phase.
+2. `frontend-differentiation-strategist` — finds real gaps vs. table-stakes,
+   with explicit reasoning about *why* a gap might be a blind spot vs. a
+   tested-and-rejected pattern → `research/differentiation.md`.
+   → **CHECKPOINT**: present the ranked differentiators (impact x effort x
+   confidence) to the user and ask which to prioritize before continuing.
+3. `frontend-content-strategist` — determines the platform type (web app /
+   mobile app / portfolio / SaaS landing / e-commerce, etc.), then proposes
+   the final section list from niche + chosen differentiators + platform
+   type, and surfaces open questions → `research/platform.md`,
+   `research/content-plan.md`.
+   → **CHECKPOINT**: confirm/adjust the proposed sections with the user and
+   resolve open questions (multi-language? dark mode? chatbot? first-visit
+   tutorial?) before continuing.
+4. `frontend-design-researcher` and `frontend-tech-recommender` — run these
+   two **in parallel** (single message, two `Agent` tool calls) →
+   `research/design-references.md`, `research/tech-recommendations.md`.
+   When invoking `frontend-design-researcher`, include the absolute path to
+   this skill's `references/niches/` directory (sibling of this file) so it
+   checks the curated local library before relying purely on live web
+   search.
+5. `frontend-ux-accessibility-auditor` — final pass over the accumulated
+   research, flags anything risky or over-engineered → `research/ux-audit.md`.
+6. Only after all of the above, synthesize the design brief (step 2 below)
+   from the `research/*` files.
+
+If resuming a session, check `research/` for files from prior steps before
+re-running an agent — don't redo research that's already on disk.
+
 ## 0. Pin down the niche and audience
 
 Before researching anything, nail down:
@@ -51,52 +147,30 @@ If any of these are genuinely ambiguous after checking the repo, ask the user
 directly (short, targeted questions) — don't guess and don't proceed on an
 assumed niche.
 
-## 1. Research phase — do this for real, don't fabricate it
+## 1. Research phase
 
-Use `WebSearch`/`WebFetch` (via `ToolSearch` if not already loaded). This step
-is mandatory and must be visible to the user (cite what you found and where).
+This step is now the pipeline described above ("Research pipeline —
+dedicated agents"). It is mandatory and must be visible to the user (cite
+what each agent found and where, from the `research/*` files it wrote).
 **Never invent competitor names, URLs, or design details that weren't
-actually retrieved.** If web access fails or a site can't be fetched, say so
-explicitly instead of describing a plausible-sounding site from memory —
-training-data familiarity with a brand is not the same as its current
-frontend.
-
-Do three passes:
-
-**a) Direct competitors / famous products in the same niche.** Find 3-5 real,
-currently-live examples (market leaders and 1-2 well-regarded smaller/newer
-players). For each, capture:
-- URL and one line on what they do
-- Header/nav pattern (what's in the nav, CTA placement, sticky or not)
-- Hero structure (what it leads with — headline formula, media, proof)
-- The section order down the page (skim the DOM/screenshot structure)
-- Footer structure (link groups, trust badges, legal, newsletter, etc.)
-- Anything niche-specific and non-obvious (e.g. clinics lead with
-  credentials/insurance logos; dev tools lead with a code snippet; CRMs lead
-  with a product screenshot over a headline)
-
-**b) Visual/component trend search.** Search things like
-`site:dribbble.com <niche> landing page`, `site:dribbble.com <niche>
-dashboard`, `<niche> website awwwards`, `best <niche> website design 2025/2026`.
-Note recurring patterns: color/typography vibes, layout conventions (bento
-grids, split-hero, sidebar nav, card-based dashboards), illustration vs. photo
-vs. 3D, motion/microinteraction trends. You're looking for *what's converging
-across many examples*, not one designer's one-off flourish.
-
-**c) Niche-specific UX conventions.** What do users in this niche expect and
-distrust? (e.g. B2B buyers expect a pricing page and logos of known
-customers; healthcare visitors need visible credentials/privacy assurances;
-marketplaces need trust signals like reviews front and center.) Call these
-out explicitly — they're often the highest-leverage, least obvious decisions.
+actually retrieved** by an agent — if an agent reports it couldn't fetch a
+site, surface that explicitly instead of filling the gap from
+training-data familiarity with a brand, which is not the same as its
+current frontend.
 
 ## 1.5. Every section needs niche-specific content and copy — not a generic template
 
 This is where research-first design earns its keep or quietly collapses back
-into "a nice looking site." Once you know the niche (step 0) and have real
-references (step 1), **derive the actual list of sections this specific kind
-of product needs** — don't reach for a generic set (hero / features / about
-/ CTA) and fill it with placeholder-sounding copy. Different niches need
-structurally different sections:
+into "a nice looking site." Once you know the niche (step 0) and have the
+pipeline's research on disk (`research/competitors.json`,
+`research/differentiation.md`, `research/content-plan.md`, etc.), **derive
+the actual list of sections this specific kind of product needs** — don't
+reach for a generic set (hero / features / about / CTA) and fill it with
+placeholder-sounding copy. `frontend-content-strategist` already proposes
+this list (step 5 of the pipeline) and you confirmed it with the user at
+that checkpoint — this section is about holding that plan to the same bar
+when you synthesize the final brief. Different niches need structurally
+different sections:
 
 - A **growth/sales-driven product** (agencies, outbound tools, marketplaces)
   typically needs a proof/metrics section — real numbers: deals closed,
@@ -113,7 +187,7 @@ structurally different sections:
   trust sections (credentials, certifications, reviews) ahead of feature
   detail.
 
-Cross-check this against what the step 1 research actually showed for this
+Cross-check this against what `research/*` actually showed for this
 niche — cite it. Then, for each section on the resulting list, nail down two
 things before drafting it:
 
@@ -173,9 +247,9 @@ a running app/browser toolchain for no good reason. Instead:
 **c) Copy quality.** Every section's headline/body copy should read as
 written by someone who researched this niche, not filled from a template.
 Pull specific, benefit-driven language and proof points (numbers, named
-awards/certifications, concrete outcomes) from what step 1 actually turned
-up for this niche's leaders — imitate the *specificity*, not the exact
-wording. Reject generic filler ("innovative solutions", "seamless
+awards/certifications, concrete outcomes) from `research/competitors.json`
+and `research/competitor-summary.md` — imitate the *specificity*, not the
+exact wording. Reject generic filler ("innovative solutions", "seamless
 experience", "empowering your business") in favor of claims that are
 specific enough to be checked (e.g. "used by 40 agencies to close 12,000
 deals last year" beats "helping businesses grow").
@@ -183,8 +257,8 @@ deals last year" beats "helping businesses grow").
 Record the answers (section list, content, visual treatment, copy
 direction) in the design brief (step 2, item 6) instead of asserting a
 layout and generic copy. If the user has no strong opinion on a given
-question, give your own recommendation tied to what you saw work in the
-niche research (step 1) — but ask before assuming, since this is exactly the
+question, give your own recommendation tied to what the research pipeline
+found (`research/*`) — but ask before assuming, since this is exactly the
 kind of structural choice this skill exists to ground in the niche instead
 of a generic default.
 
@@ -196,19 +270,30 @@ multiple pages/sections worth keeping around). Structure:
 
 1. **Niche & audience summary** — one paragraph, what "good" means here.
 2. **References** — table/list of the competitors and inspiration sources
-   found in step 1, each with URL and the one or two takeaways it contributed
-   to this plan. This is what makes the brief falsifiable, not vibes.
+   from `research/competitors.json` and `research/design-references.md`,
+   each with URL and the one or two takeaways it contributed to this plan.
+   This is what makes the brief falsifiable, not vibes.
 3. **Sitemap** — the pages/views this frontend needs (don't build pages the
-   niche doesn't call for).
+   niche doesn't call for), including the auxiliary-page checklist results
+   from the content-strategist step (privacy/terms, contact, FAQ, blog,
+   about — whichever apply as their own page vs. an on-page section).
 4. **Header** — concrete nav structure, CTA, sticky behavior, mobile
    behavior — with rationale tied to a reference.
-5. **Footer** — concrete link groups/sections — with rationale.
+5. **Footer** — concrete link groups/sections, plus (whichever apply):
+   social links, copyright line (real entity name + year — ask if unclear,
+   never guess), address, newsletter signup — with rationale. Legal links
+   (privacy/terms/licensing) point to real pages noted as "needs real legal
+   text" if they don't exist yet — never draft placeholder legal copy that
+   reads as final.
 6. **Section-by-section breakdown** per key page (esp. landing/home): what
    each section is, why it's there, what it needs to contain. This is where
    the answers from step 1.5 go — the concrete content (real numbers,
    screenshots, features, credentials), the visual treatment for any
-   sequence/flow/panel section, and the copy direction, not a generic
-   section list filled with placeholder text.
+   sequence/flow/panel section and its effort level, and the copy
+   direction, not a generic section list filled with placeholder text. Any
+   content that doesn't exist yet (a screenshot, a testimonial, legal text,
+   a real address) gets a labeled placeholder in the brief — describe what
+   belongs there rather than inventing a plausible-looking stand-in.
 7. **Key components inventory** — the reusable pieces this will need (e.g.
    pricing table, testimonial carousel, pipeline/kanban board, stat tiles),
    flagged against where you saw the pattern used well.
@@ -241,21 +326,37 @@ Once approved, implementation is out of this skill's scope — hand off to:
 Only start writing actual frontend code after the brief is approved and the
 relevant execution skill is invoked.
 
+**Phase high-effort visual treatments — don't build the expensive version
+first.** If the brief flagged a section's chosen visual treatment as
+medium/high effort (a custom animation, an interactive screen simulation, a
+real video), the first build pass should default to the simplest faithful
+version (e.g. a static annotated screenshot or a numbered timeline) — never
+default straight to the expensive version without the user explicitly
+asking for it upfront, since building it directly can burn a large chunk of
+tokens in one shot for a piece that may still change. Tell the user the
+richer version is available as an explicit follow-up once the simple
+version is in place and approved.
+
 **Optional parallel build path.** Once the brief is approved and the design
 tokens/component conventions exist (from `frontend-design` or
 `ui-ux-pro-max:design-system`), header/footer/body are independent enough to
-build concurrently. Use the `Agent` tool to run `frontend-header-builder`,
-`frontend-footer-builder`, and `frontend-body-builder` in parallel (single
-message, multiple tool calls), each given: the approved brief (or its
-relevant section), the shared design tokens file, and the target repo. Each
-builder owns only its own component files and reports back an export
-name/path rather than editing the shared layout/page file itself — you (the
-orchestrator) do the final import/assembly afterward, once all three
-finish, to avoid the parallel agents racing on the same file. This trades a
-small amount of coordination overhead for wall-clock parallelism and keeps
-each builder's context scoped to its own zone; it doesn't replace the
-single, coherent brief step above — all three still need to be working from
-the *same* brief and tokens or the sections will drift apart visually.
+build concurrently. Use the `Agent` tool to invoke `frontend-component-builder`
+**three times in parallel** (single message, three tool calls), telling each
+call which slice to build (header, footer, or body) and giving it: the
+approved brief (or its relevant section), the shared design tokens file, the
+target repo, and — if `research/design-references.md` lists curated
+reference image paths from `references/niches/` — the paths relevant to
+that slice, so the builder can view the real reference directly instead of
+only reading brief prose about it. Each call owns only its own slice's
+component files and
+reports back an export name/path rather than editing the shared layout/page
+file itself — you (the orchestrator) do the final import/assembly
+afterward, once all three finish, to avoid the parallel calls racing on the
+same file. This trades a small amount of coordination overhead for
+wall-clock parallelism and keeps each call's context scoped to its own zone;
+it doesn't replace the single, coherent brief step above — all three still
+need to be working from the *same* brief and tokens or the sections will
+drift apart visually.
 
 ## Out of scope
 
